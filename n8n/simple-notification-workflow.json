@@ -1,0 +1,123 @@
+{
+  "name": "AI Agent - Simple Notification Workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ai-agent-notify",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "webhook",
+      "name": "Receive AI Agent Data",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1.1,
+      "position": [250, 300],
+      "webhookId": "ai-agent-notify"
+    },
+    {
+      "parameters": {
+        "fromEmail": "ai-agent@yourdomain.com",
+        "toEmail": "manager@yourdomain.com",
+        "subject": "=AI Agent: {{ $json.detected_intent }} - {{ $json.customer_name || 'Customer' }}",
+        "emailType": "html",
+        "html": "=<div style=\"font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;\">\n  <div style=\"background: #4a90d9; color: white; padding: 20px; border-radius: 10px 10px 0 0;\">\n    <h1 style=\"margin: 0;\">🤖 AI Agent Summary</h1>\n  </div>\n  <div style=\"background: #f9f9f9; padding: 20px; border: 1px solid #ddd;\">\n    <p><strong>Type:</strong> {{ $json.conversation_type }}</p>\n    <p><strong>Customer:</strong> {{ $json.customer_name || 'Unknown' }}</p>\n    <p><strong>Phone:</strong> {{ $json.customer_phone || 'Not provided' }}</p>\n    <p><strong>Intent:</strong> {{ $json.detected_intent }}</p>\n    <p><strong>Time:</strong> {{ $json.timestamp }}</p>\n    \n    {{ $json.action_required ? '<div style=\"background: #fff3cd; border: 1px solid #ffc107; padding: 15px; border-radius: 5px; margin: 15px 0;\"><strong>⚠️ Action Required:</strong> ' + $json.action_description + '</div>' : '' }}\n    \n    <h3>Summary</h3>\n    <p>{{ $json.summary }}</p>\n    \n    {{ $json.reservation ? '<div style=\"background: #d4edda; padding: 15px; border-radius: 5px; margin: 15px 0;\"><h4>📅 Reservation</h4><p>Party of ' + $json.reservation.party_size + ' on ' + $json.reservation.date + ' at ' + $json.reservation.time + '</p><p>Confirmation: ' + $json.reservation.confirmation_code + '</p></div>' : '' }}\n    \n    {{ $json.order ? '<div style=\"background: #cce5ff; padding: 15px; border-radius: 5px; margin: 15px 0;\"><h4>🍕 Order</h4><p>Total: $' + $json.order.total + '</p><p>Confirmation: ' + $json.order.confirmation_code + '</p></div>' : '' }}\n  </div>\n  <div style=\"background: #eee; padding: 15px; text-align: center; font-size: 12px; border-radius: 0 0 10px 10px;\">\n    <p>Automated notification from AI Phone & Chat Agent</p>\n  </div>\n</div>",
+        "options": {}
+      },
+      "id": "email",
+      "name": "Send Email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [500, 200]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "to": "+1234567890",
+        "message": "=🤖 AI Agent: {{ $json.detected_intent.replace('_', ' ').toUpperCase() }}\nCustomer: {{ $json.customer_name || 'Unknown' }}\n{{ $json.action_required ? '⚠️ ACTION NEEDED' : '✅ Handled' }}"
+      },
+      "id": "sms",
+      "name": "Send SMS",
+      "type": "n8n-nodes-base.twilio",
+      "typeVersion": 1,
+      "position": [500, 400]
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "status",
+              "value": "success"
+            },
+            {
+              "name": "message",
+              "value": "Notifications sent successfully"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "response",
+      "name": "Response",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.2,
+      "position": [750, 300]
+    }
+  ],
+  "connections": {
+    "Receive AI Agent Data": {
+      "main": [
+        [
+          {
+            "node": "Send Email",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Send SMS",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Email": {
+      "main": [
+        [
+          {
+            "node": "Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send SMS": {
+      "main": [
+        [
+          {
+            "node": "Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": [
+    {
+      "name": "AI Agent"
+    },
+    {
+      "name": "Notifications"
+    }
+  ],
+  "triggerCount": 1,
+  "versionId": "1"
+}

@@ -1,0 +1,485 @@
+{
+  "name": "AI Call + Chat Agent Workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ai-agent-webhook",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook-trigger",
+      "name": "Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1.1,
+      "position": [250, 300],
+      "webhookId": "ai-agent-webhook"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "condition-reservation",
+              "leftValue": "={{ $json.detected_intent }}",
+              "rightValue": "reservation",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "check-reservation",
+      "name": "Is Reservation?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [470, 200]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "condition-order",
+              "leftValue": "={{ $json.detected_intent }}",
+              "rightValue": "takeout_order",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "check-order",
+      "name": "Is Takeout Order?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [470, 400]
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{ $env.NOTIFICATION_EMAIL }}",
+        "toEmail": "={{ $env.MANAGER_EMAIL }}",
+        "subject": "=New Reservation: {{ $json.customer_name }} - {{ $json.reservation.date }} {{ $json.reservation.time }}",
+        "emailType": "html",
+        "html": "=<h2>🗓️ New Reservation</h2>\n<p><strong>Confirmation:</strong> {{ $json.reservation.confirmation_code }}</p>\n<p><strong>Customer:</strong> {{ $json.customer_name }}</p>\n<p><strong>Phone:</strong> {{ $json.customer_phone }}</p>\n<p><strong>Party Size:</strong> {{ $json.reservation.party_size }} people</p>\n<p><strong>Date:</strong> {{ $json.reservation.date }}</p>\n<p><strong>Time:</strong> {{ $json.reservation.time }}</p>\n<p><strong>Special Requests:</strong> {{ $json.reservation.special_requests || 'None' }}</p>\n<hr>\n<p><em>This reservation was processed by the AI Agent</em></p>",
+        "options": {}
+      },
+      "id": "send-reservation-email",
+      "name": "Send Reservation Email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [700, 100],
+      "credentials": {
+        "smtp": {
+          "id": "smtp-credentials",
+          "name": "SMTP Credentials"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{ $env.NOTIFICATION_EMAIL }}",
+        "toEmail": "={{ $env.MANAGER_EMAIL }}",
+        "subject": "=New Takeout Order: {{ $json.order.confirmation_code }} - ${{ $json.order.total }}",
+        "emailType": "html",
+        "html": "=<h2>🍕 New Takeout Order</h2>\n<p><strong>Confirmation:</strong> {{ $json.order.confirmation_code }}</p>\n<p><strong>Customer:</strong> {{ $json.customer_name }}</p>\n<p><strong>Phone:</strong> {{ $json.customer_phone }}</p>\n<p><strong>Pickup Time:</strong> {{ $json.order.pickup_time || 'ASAP' }}</p>\n<h3>Items:</h3>\n<ul>\n{{ $json.order.items.map(item => `<li>${item.quantity}x ${item.name} - $${(item.price * item.quantity).toFixed(2)}</li>`).join('') }}\n</ul>\n<p><strong>Subtotal:</strong> ${{ $json.order.subtotal.toFixed(2) }}</p>\n<p><strong>Tax:</strong> ${{ $json.order.tax.toFixed(2) }}</p>\n<p><strong>Total:</strong> ${{ $json.order.total.toFixed(2) }}</p>\n<hr>\n<p><em>This order was processed by the AI Agent</em></p>",
+        "options": {}
+      },
+      "id": "send-order-email",
+      "name": "Send Order Email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [700, 350],
+      "credentials": {
+        "smtp": {
+          "id": "smtp-credentials",
+          "name": "SMTP Credentials"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.POS_WEBHOOK_URL }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"source\": \"ai_agent\",\n  \"order_type\": \"takeout\",\n  \"confirmation_code\": \"{{ $json.order.confirmation_code }}\",\n  \"customer\": {\n    \"name\": \"{{ $json.customer_name }}\",\n    \"phone\": \"{{ $json.customer_phone }}\"\n  },\n  \"items\": {{ JSON.stringify($json.order.items) }},\n  \"subtotal\": {{ $json.order.subtotal }},\n  \"tax\": {{ $json.order.tax }},\n  \"total\": {{ $json.order.total }},\n  \"pickup_time\": \"{{ $json.order.pickup_time || 'ASAP' }}\"\n}",
+        "options": {}
+      },
+      "id": "send-to-pos",
+      "name": "Send to POS",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [700, 500],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "pos-auth",
+          "name": "POS API Auth"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "to": "={{ $env.SMS_NOTIFICATION_NUMBER }}",
+        "message": "=🤖 AI Agent: {{ $json.detected_intent.replace('_', ' ') }} from {{ $json.customer_name || 'Customer' }}. {{ $json.action_required ? '[ACTION NEEDED]' : '' }}"
+      },
+      "id": "send-sms",
+      "name": "Send SMS Notification",
+      "type": "n8n-nodes-base.twilio",
+      "typeVersion": 1,
+      "position": [920, 300],
+      "credentials": {
+        "twilioApi": {
+          "id": "twilio-creds",
+          "name": "Twilio Credentials"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "status",
+              "value": "processed"
+            },
+            {
+              "name": "message",
+              "value": "AI Agent notification processed successfully"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "set-response",
+      "name": "Set Response",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.2,
+      "position": [1140, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {}
+      },
+      "id": "respond-webhook",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1360, 300]
+    },
+    {
+      "parameters": {
+        "operation": "insert",
+        "table": "conversations",
+        "columns": "conversation_id, conversation_type, customer_name, customer_phone, detected_intent, summary, action_required, created_at",
+        "values": "={{ $json.conversation_id }}, {{ $json.conversation_type }}, {{ $json.customer_name }}, {{ $json.customer_phone }}, {{ $json.detected_intent }}, {{ $json.summary }}, {{ $json.action_required }}, {{ $now.toISO() }}"
+      },
+      "id": "save-to-db",
+      "name": "Save to Database",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.3,
+      "position": [470, 600],
+      "credentials": {
+        "postgres": {
+          "id": "postgres-creds",
+          "name": "Database Credentials"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "condition-action",
+              "leftValue": "={{ $json.action_required }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "check-action-required",
+      "name": "Action Required?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [700, 700]
+    },
+    {
+      "parameters": {
+        "channel": "#restaurant-alerts",
+        "text": "=🚨 *Action Required*\n\n*Type:* {{ $json.detected_intent.replace('_', ' ') }}\n*Customer:* {{ $json.customer_name || 'Unknown' }}\n*Phone:* {{ $json.customer_phone || 'Not provided' }}\n*Summary:* {{ $json.summary }}\n*Action:* {{ $json.action_description }}",
+        "otherOptions": {}
+      },
+      "id": "slack-alert",
+      "name": "Slack Alert",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.1,
+      "position": [920, 700],
+      "credentials": {
+        "slackApi": {
+          "id": "slack-creds",
+          "name": "Slack Credentials"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 1
+            }
+          ]
+        }
+      },
+      "id": "hourly-report-trigger",
+      "name": "Hourly Report",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [250, 850]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT \n  COUNT(*) as total_conversations,\n  COUNT(CASE WHEN detected_intent = 'reservation' THEN 1 END) as reservations,\n  COUNT(CASE WHEN detected_intent = 'takeout_order' THEN 1 END) as orders,\n  COUNT(CASE WHEN action_required = true THEN 1 END) as actions_pending\nFROM conversations\nWHERE created_at >= NOW() - INTERVAL '1 hour'"
+      },
+      "id": "get-hourly-stats",
+      "name": "Get Hourly Stats",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.3,
+      "position": [470, 850],
+      "credentials": {
+        "postgres": {
+          "id": "postgres-creds",
+          "name": "Database Credentials"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "channel": "#restaurant-reports",
+        "text": "=📊 *Hourly AI Agent Report*\n\n• Total Conversations: {{ $json.total_conversations }}\n• Reservations: {{ $json.reservations }}\n• Takeout Orders: {{ $json.orders }}\n• Actions Pending: {{ $json.actions_pending }}",
+        "otherOptions": {}
+      },
+      "id": "hourly-slack-report",
+      "name": "Send Hourly Report",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.1,
+      "position": [700, 850],
+      "credentials": {
+        "slackApi": {
+          "id": "slack-creds",
+          "name": "Slack Credentials"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Webhook Trigger": {
+      "main": [
+        [
+          {
+            "node": "Is Reservation?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Is Takeout Order?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Save to Database",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Send SMS Notification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Reservation?": {
+      "main": [
+        [
+          {
+            "node": "Send Reservation Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Takeout Order?": {
+      "main": [
+        [
+          {
+            "node": "Send Order Email",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Send to POS",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Reservation Email": {
+      "main": [
+        [
+          {
+            "node": "Set Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Order Email": {
+      "main": [
+        [
+          {
+            "node": "Set Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send to POS": {
+      "main": [
+        []
+      ]
+    },
+    "Send SMS Notification": {
+      "main": [
+        [
+          {
+            "node": "Set Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Response": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save to Database": {
+      "main": [
+        [
+          {
+            "node": "Action Required?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Action Required?": {
+      "main": [
+        [
+          {
+            "node": "Slack Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hourly Report": {
+      "main": [
+        [
+          {
+            "node": "Get Hourly Stats",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Hourly Stats": {
+      "main": [
+        [
+          {
+            "node": "Send Hourly Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": [
+    {
+      "name": "AI Agent",
+      "createdAt": "2024-01-01T00:00:00.000Z",
+      "updatedAt": "2024-01-01T00:00:00.000Z"
+    },
+    {
+      "name": "Restaurant",
+      "createdAt": "2024-01-01T00:00:00.000Z",
+      "updatedAt": "2024-01-01T00:00:00.000Z"
+    },
+    {
+      "name": "Automation",
+      "createdAt": "2024-01-01T00:00:00.000Z",
+      "updatedAt": "2024-01-01T00:00:00.000Z"
+    }
+  ],
+  "triggerCount": 2,
+  "updatedAt": "2024-01-01T00:00:00.000Z",
+  "versionId": "1"
+}
