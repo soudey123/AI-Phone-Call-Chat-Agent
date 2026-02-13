@@ -1,0 +1,51 @@
+version: '3.8'
+
+services:
+  ai-agent:
+    build: .
+    container_name: ai-call-chat-agent
+    ports:
+      - "8000:8000"
+    environment:
+      - HOST=0.0.0.0
+      - PORT=8000
+      - DEBUG=false
+      - AI_PROVIDER=${AI_PROVIDER:-openai}
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
+      - TWILIO_ACCOUNT_SID=${TWILIO_ACCOUNT_SID}
+      - TWILIO_AUTH_TOKEN=${TWILIO_AUTH_TOKEN}
+      - TWILIO_PHONE_NUMBER=${TWILIO_PHONE_NUMBER}
+      - BUSINESS_NAME=${BUSINESS_NAME:-Restaurant}
+      - BUSINESS_PHONE=${BUSINESS_PHONE}
+      - BUSINESS_EMAIL=${BUSINESS_EMAIL}
+      - BUSINESS_ADDRESS=${BUSINESS_ADDRESS}
+      - N8N_WEBHOOK_URL=${N8N_WEBHOOK_URL}
+      - NOTIFICATION_EMAIL=${NOTIFICATION_EMAIL}
+      - SMS_NOTIFICATION_NUMBER=${SMS_NOTIFICATION_NUMBER}
+    volumes:
+      - ./data:/app/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/api/webhook/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Optional: n8n for workflow automation
+  n8n:
+    image: n8nio/n8n
+    container_name: n8n
+    ports:
+      - "5678:5678"
+    environment:
+      - N8N_BASIC_AUTH_ACTIVE=true
+      - N8N_BASIC_AUTH_USER=${N8N_USER:-admin}
+      - N8N_BASIC_AUTH_PASSWORD=${N8N_PASSWORD:-admin}
+      - WEBHOOK_URL=http://n8n:5678
+    volumes:
+      - n8n_data:/home/node/.n8n
+    restart: unless-stopped
+
+volumes:
+  n8n_data:
